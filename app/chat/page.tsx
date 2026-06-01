@@ -1,13 +1,13 @@
 // app/chat/page.tsx
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useChat } from '@/hooks/use-chat';
 import { getModelById } from '@/lib/models';
 
-export default function ChatPage() {
+function ChatContent() {
   const searchParams = useSearchParams();
   const modelId = searchParams.get('model') || 'llama-3.1-nemotron-70b-instruct';
   const modelDef = getModelById(modelId);
@@ -153,5 +153,19 @@ export default function ChatPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#0A0A0B] text-[#E8E8ED] flex items-center justify-center">
+          <p className="text-[#555566]">Loading...</p>
+        </div>
+      }
+    >
+      <ChatContent />
+    </Suspense>
   );
 }
