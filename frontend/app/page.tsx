@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import type { Model } from '@/lib/models';
 import { ByokPanel } from '@/components/byok-panel';
@@ -17,6 +17,9 @@ export default function HomePage() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [byokOpen, setByokOpen] = useState(false);
   const cardRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  // Ref-based state snapshot so the keyboard handler never needs to be recreated
+  const stateRef = useRef({ byokOpen, models, selectedIndex });
+  stateRef.current = { byokOpen, models, selectedIndex };
 
   useEffect(() => {
     fetch('/api/models')
@@ -26,31 +29,30 @@ export default function HomePage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (byokOpen) return;
+  // Keyboard handler — attached ONCE via ref-based state reads
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const { byokOpen: open, models: mods, selectedIndex: idx } =
+        stateRef.current;
+      if (open) return;
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex((prev) => Math.min(prev + 1, models.length - 1));
+        setSelectedIndex((prev) => Math.min(prev + 1, mods.length - 1));
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
         e.preventDefault();
         setSelectedIndex((prev) => Math.max(prev - 1, 0));
-      } else if (e.key === 'Enter' && models[selectedIndex]) {
+      } else if (e.key === 'Enter' && mods[idx]) {
         e.preventDefault();
-        window.location.href = `/chat?model=${models[selectedIndex].id}`;
+        window.location.href = `/chat?model=${mods[idx].id}`;
       } else if (e.key === 'g' || e.key === 'G') {
         e.preventDefault();
         setByokOpen(true);
       }
-    },
-    [byokOpen, models, selectedIndex]
-  );
-
-  useEffect(() => {
+    };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
+  }, []);
 
   useEffect(() => {
     cardRefs.current[selectedIndex]?.focus();

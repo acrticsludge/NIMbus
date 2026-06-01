@@ -1,0 +1,39 @@
+## 2026-06-01: DX `conversation` in useCallback deps causes cascading OOM on streaming
+
+**What happened:** Putting the full `conversation` object in `sendMessage`'s useCallback deps caused the callback to recreate on every streaming chunk, which cascaded through parent handlers (`handleSend`, `handleKeyDown`) causing a full re-render on each token.
+
+**Root cause:** Every streaming chunk calls `setConversation` → new `conversation` → `sendMessage` recreated → all handlers recreated → all consumers re-render. Combined with localStorage writes on every chunk, this saturated the main thread.
+
+**Fix:** Used `useRef` to hold latest conversation (`conversationRef`), removed `conversation` from `sendMessage` deps. Debounced `saveConversation` to 500ms. Verified: `sendMessage` now only depends on `[modelId, isStreaming, getApiKey]`.
+
+**Prevention:** Any hook that returns callbacks consumed by other callbacks should use refs for frequently-changing state. Never put a large state object (or one updated at high frequency) in useCallback deps if the callback is used as a dep elsewhere.
+
+## 2026-06-01: Process Verify model IDs against actual provider catalog before shipping
+
+**What happened:** Stitch-generated models included `cosmos3-nano-reasoner` which doesn't exist on NVIDIA Build. Would have silently failed at runtime.
+
+**Root cause:** Assumed model names from a visual design prompt were real API model IDs without verifying against the actual provider catalog.
+
+**Fix:** Replaced with confirmed free-endpoint models verified from docs.api.nvidia.com (nemotron-mini-4b-instruct, nvidia/llama-3.3-nemotron-super-49b-v1, microsoft/phi-4-multimodal-instruct).
+
+**Prevention:** Before shipping any model name, check the provider's API docs or catalog. For NVIDIA NIM, use docs.api.nvidia.com/nim/reference/llm-apis to get exact model IDs.
+
+## 2026-06-01: Architecture Frontend owns all APIs — root is config-only
+
+**What happened:** Root (Next.js 14) and frontend (Next.js 16) both had duplicate lib/ and app/api/ directories serving the same API routes. Maintenance burden and confusion.
+
+**Root cause:** Initially moved UI to frontend/ while keeping API routes in root, then duplicated routes into frontend/ for self-containment.
+
+**Fix:** Removed all Next.js project files from root (app/, lib/, package.json, etc.). Root is now just .opencode/, CLAUDE.md, docs/. Frontend is the single source of truth.
+
+**Prevention:** Decide API ownership early. If frontend needs API routes, don't also serve them from the root project.
+
+## 2026-06-01: Architecture NVIDIA NIM uses different endpoints per model type
+
+**What happened:** Vision/multimodal models (like microsoft/phi-4-multimodal-instruct) use model-specific endpoints (`POST /v1/{model_id}`), NOT the shared `/v1/chat/completions` used by LLM models.
+
+**Root cause:** Assumed all models share the same OpenAI-compatible `/v1/chat/completions` endpoint.
+
+**Fix:** Made streamChat/simpleChat accept an optional endpoint override. API route detects vision models and constructs the correct URL (`/v1/{model_id}`). Also fixed image embedding to use `<img>` tags (supported by vision endpoint) instead of JSON.stringify.
+
+**Prevention:** When adding a new model category, check the provider's API docs for the correct endpoint pattern. NVIDIA NIM docs at docs.api.nvidia.com list each model's endpoint.

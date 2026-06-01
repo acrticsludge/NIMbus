@@ -12,13 +12,13 @@ export interface Model {
 
 export const MODELS: Model[] = [
   {
-    id: 'llama-3.1-nemotron-70b-instruct',
-    name: 'Llama 3.1 Nemotron',
+    id: 'nvidia/llama-3.3-nemotron-super-49b-v1',
+    name: 'Llama 3.3 Nemotron Super',
     tagline: 'Best for complex reasoning and code',
     category: 'reasoning',
     supportsVision: false,
     nvidiaUrl:
-      'https://build.nvidia.com/nvidia/llama-3.1-nemotron-70b-instruct',
+      'https://build.nvidia.com/nvidia/llama-3-3-nemotron-super-49b-v1',
   },
   {
     id: 'nemotron-mini-4b-instruct',
@@ -29,12 +29,13 @@ export const MODELS: Model[] = [
     nvidiaUrl: 'https://build.nvidia.com/nvidia/nemotron-mini-4b-instruct',
   },
   {
-    id: 'cosmos3-nano-reasoner',
-    name: 'Cosmos Nano Reasoner',
+    id: 'microsoft/phi-4-multimodal-instruct',
+    name: 'Phi-4 Multimodal',
     tagline: 'Vision + language understanding',
     category: 'vision',
     supportsVision: true,
-    nvidiaUrl: 'https://build.nvidia.com/nvidia/cosmos3-nano-reasoner',
+    nvidiaUrl:
+      'https://build.nvidia.com/microsoft/phi-4-multimodal-instruct',
   },
 ];
 

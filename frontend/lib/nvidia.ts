@@ -1,5 +1,7 @@
 // lib/nvidia.ts
-const NIM_BASE_URL = 'https://api.build.nvidia.com/v1';
+// Use the OpenAI-compatible NVIDIA NIM API endpoint (free tier)
+// Sign up at build.nvidia.com to get a free nvapi- key
+const NIM_BASE_URL = 'https://integrate.api.nvidia.com/v1';
 
 export interface NIMChatMessage {
   role: 'user' | 'assistant' | 'system';
@@ -32,12 +34,18 @@ class NIMError extends Error {
 /**
  * Stream a chat completion from NVIDIA NIM.
  * Yields { content, done } chunks as they arrive via SSE.
+ *
+ * @param endpoint - Optional override URL. Vision/multimodal models use
+ *   model-specific endpoints (e.g. /v1/microsoft/phi-4-multimodal-instruct).
+ *   LLM models use the shared /v1/chat/completions (default).
  */
 export async function* streamChat(
   request: NIMChatRequest,
-  apiKey: string
+  apiKey: string,
+  endpoint?: string
 ): AsyncGenerator<NIMChatChunk> {
-  const response = await fetch(`${NIM_BASE_URL}/chat/completions`, {
+  const url = endpoint ?? `${NIM_BASE_URL}/chat/completions`;
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -109,9 +117,11 @@ export async function* streamChat(
  */
 export async function simpleChat(
   request: NIMChatRequest,
-  apiKey: string
+  apiKey: string,
+  endpoint?: string
 ): Promise<string> {
-  const response = await fetch(`${NIM_BASE_URL}/chat/completions`, {
+  const url = endpoint ?? `${NIM_BASE_URL}/chat/completions`;
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -11,7 +11,7 @@ import { CommandPalette } from '@/components/command-palette';
 function ChatContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const modelId = searchParams.get('model') || 'llama-3.1-nemotron-70b-instruct';
+  const modelId = searchParams.get('model') || 'nemotron-mini-4b-instruct';
   const modelDef = getModelById(modelId);
 
   const {

@@ -59,16 +59,12 @@ function buildNimMessages(
   if (images && images.length > 0) {
     const lastUserIdx = findLastIndex(nimMessages, (m) => m.role === 'user');
     if (lastUserIdx !== -1) {
-      const imageParts = images.map((img) => ({
-        type: 'image_url' as const,
-        image_url: { url: img },
-      }));
+      // Embed images as <img> tags in the text — supported by vision models
+      // (e.g. phi-4-multimodal) on the NVIDIA NIM endpoint
+      const imgTags = images.map((img) => `<img src="${img}" />`).join(' ');
       nimMessages[lastUserIdx] = {
         ...nimMessages[lastUserIdx],
-        content: JSON.stringify([
-          { type: 'text', text: nimMessages[lastUserIdx].content },
-          ...imageParts,
-        ]),
+        content: `${nimMessages[lastUserIdx].content}\n${imgTags}`,
       };
     }
   }
@@ -153,13 +149,21 @@ export async function POST(request: NextRequest) {
 
     const nimMessages = buildNimMessages(messages, images);
 
+    // Vision/multimodal models use model-specific endpoints
+    // (e.g. /v1/microsoft/phi-4-multimodal-instruct)
+    // LLM models use the shared /v1/chat/completions (default)
+    const endpoint = modelDef.category === 'vision'
+      ? `${process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1'}/${model}`
+      : undefined;
+
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
         try {
           for await (const chunk of streamChat(
             { model, messages: nimMessages, stream: true },
-            effectiveKey
+            effectiveKey,
+            endpoint
           )) {
             const data = JSON.stringify(chunk);
             controller.enqueue(encoder.encode(`data: ${data}\n\n`));

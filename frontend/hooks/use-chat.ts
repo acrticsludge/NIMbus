@@ -26,6 +26,11 @@ export function useChat({ modelId }: UseChatOptions) {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const streamContentRef = useRef('');
+  // Ref that always holds latest conversation — avoids `sendMessage` deps churn
+  const conversationRef = useRef(conversation);
+  useEffect(() => {
+    conversationRef.current = conversation;
+  }, [conversation]);
 
   // Load saved conversation on mount
   useEffect(() => {
@@ -35,9 +40,13 @@ export function useChat({ modelId }: UseChatOptions) {
     }
   }, []);
 
-  // Persist conversation to localStorage whenever it changes
+  // Persist conversation to localStorage — debounced to avoid
+  // thrashing on every streaming chunk
   useEffect(() => {
-    saveConversation(conversation);
+    const timer = setTimeout(() => {
+      saveConversation(conversation);
+    }, 500);
+    return () => clearTimeout(timer);
   }, [conversation]);
 
   const getApiKey = useCallback((): string | null => {
@@ -83,7 +92,9 @@ export function useChat({ modelId }: UseChatOptions) {
         const abortController = new AbortController();
         abortRef.current = abortController;
 
-        const history = conversation.messages.map((m) => ({
+        // Use ref-based snapshot so sendMessage doesn't need conversation in deps
+        const currentConv = conversationRef.current;
+        const history = currentConv.messages.map((m) => ({
           role: m.role,
           content: m.content,
         }));
@@ -173,7 +184,7 @@ export function useChat({ modelId }: UseChatOptions) {
         abortRef.current = null;
       }
     },
-    [modelId, isStreaming, conversation, getApiKey]
+    [modelId, isStreaming, getApiKey]
   );
 
   const cancelStream = useCallback(() => {
