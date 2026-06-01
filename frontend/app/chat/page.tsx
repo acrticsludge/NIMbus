@@ -7,149 +7,17 @@ import { useChat } from '@/hooks/use-chat';
 import { getModelById, MODELS } from '@/lib/models';
 import { ByokPanel } from '@/components/byok-panel';
 import { CommandPalette } from '@/components/command-palette';
+import { ConversationRow } from '@/components/conversation-row';
+import { MarkdownContent } from '@/components/markdown-content';
 import type { ConversationSummary } from '@/lib/chat';
 
-function ConversationRow({
-  summary,
-  isActive,
-  onSelect,
-  onRename,
-  onDelete,
-}: {
-  summary: ConversationSummary;
-  isActive: boolean;
-  onSelect: () => void;
-  onRename: (title: string) => void;
-  onDelete: () => void;
-}) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [editTitle, setEditTitle] = useState(summary.title);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [menuOpen]);
-
-  return (
-    <div
-      className={`group flex items-center gap-1 px-4 py-2.5 mx-2 rounded-lg cursor-pointer transition-colors duration-150 ${
-        isActive
-          ? 'bg-surface-hover text-text-primary'
-          : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-      }`}
-      onClick={() => {
-        if (!renaming) onSelect();
-      }}
-    >
-      {isActive && <div className="w-0.5 h-4 rounded-full bg-primary shrink-0" />}
-      {!isActive && <div className="w-0.5 h-4 shrink-0" />}
-
-      <div className="flex-1 min-w-0 ml-2">
-        {renaming ? (
-          <input
-            autoFocus
-            className="w-full bg-transparent border-b border-primary text-text-primary text-label-sm font-label-sm outline-none"
-            value={editTitle}
-            onChange={(e) => setEditTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                onRename(editTitle.trim() || summary.title);
-                setRenaming(false);
-              }
-              if (e.key === 'Escape') {
-                setEditTitle(summary.title);
-                setRenaming(false);
-              }
-            }}
-            onBlur={() => {
-              onRename(editTitle.trim() || summary.title);
-              setRenaming(false);
-            }}
-            onClick={(e) => e.stopPropagation()}
-          />
-        ) : (
-          <p className="text-label-sm font-label-sm truncate">{summary.title}</p>
-        )}
-      </div>
-
-      {!renaming && (
-        <div className="relative shrink-0" ref={menuRef}>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenuOpen(!menuOpen);
-            }}
-            className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-surface-container-high text-text-dim hover:text-text-primary transition-all duration-150"
-          >
-            <span className="material-symbols-outlined text-[16px]">more_horiz</span>
-          </button>
-          {menuOpen && (
-            <div className="absolute right-0 top-full mt-1 w-32 bg-surface border border-border-subtle rounded-lg shadow-lg py-1 z-50">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRenaming(true);
-                  setEditTitle(summary.title);
-                  setMenuOpen(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-label-sm font-label-sm text-text-primary hover:bg-surface-hover flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-[14px]">edit</span>
-                Rename
-              </button>
-              {confirmDelete ? (
-                <div className="px-3 py-1.5">
-                  <p className="text-label-xs text-error mb-1">Delete?</p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDelete();
-                        setConfirmDelete(false);
-                        setMenuOpen(false);
-                      }}
-                      className="text-label-xs text-error hover:text-error-red"
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirmDelete(false);
-                      }}
-                      className="text-label-xs text-text-dim"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setConfirmDelete(true);
-                  }}
-                  className="w-full px-3 py-1.5 text-left text-label-sm font-label-sm text-error hover:bg-surface-hover flex items-center gap-2"
-                >
-                  <span className="material-symbols-outlined text-[14px]">delete</span>
-                  Delete
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 function ChatContent() {
@@ -176,6 +44,9 @@ function ChatContent() {
   const [input, setInput] = useState('');
   const [byokOpen, setByokOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [attachedImages, setAttachedImages] = useState<string[]>([]);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -202,13 +73,35 @@ function ChatContent() {
 
   const handleSend = useCallback(() => {
     const trimmed = input.trim();
-    if (!trimmed || isStreaming) return;
-    sendMessage(trimmed);
+    if ((!trimmed && attachedImages.length === 0) || isStreaming) return;
+    sendMessage(trimmed, attachedImages.length > 0 ? attachedImages : undefined);
     setInput('');
+    setAttachedImages([]);
     if (textareaRef.current) {
       textareaRef.current.style.height = '44px';
     }
-  }, [input, isStreaming, sendMessage]);
+  }, [input, isStreaming, sendMessage, attachedImages]);
+
+  const handleImageSelect = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files || []);
+      const maxSlots = 2 - attachedImages.length;
+      const toProcess = files.slice(0, maxSlots);
+
+      const results: string[] = [];
+      for (const file of toProcess) {
+        const base64 = await fileToBase64(file);
+        results.push(base64);
+      }
+      setAttachedImages((prev) => [...prev, ...results].slice(0, 2));
+      e.target.value = '';
+    },
+    [attachedImages.length]
+  );
+
+  const removeImage = useCallback((index: number) => {
+    setAttachedImages((prev) => prev.filter((_, i) => i !== index));
+  }, []);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -254,8 +147,24 @@ function ChatContent() {
           </button>
         </div>
 
+        {/* Search */}
+        <div className="px-4 pb-3 border-t border-border-subtle pt-3">
+          <div className="relative">
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-dim text-[16px] pointer-events-none">
+              search
+            </span>
+            <input
+              type="text"
+              placeholder="Search conversations..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-surface-container-high text-text-primary text-label-sm font-label-sm rounded-lg pl-10 pr-3 py-2 border border-border-subtle focus:border-primary/50 focus:shadow-[0_0_10px_rgba(118,185,0,0.08)] outline-none transition-all placeholder:text-text-dim"
+            />
+          </div>
+        </div>
+
         {/* Conversation List */}
-        <div className="flex-1 overflow-y-auto border-t border-border-subtle">
+        <div className="flex-1 overflow-y-auto">
           {conversationList.length === 0 ? (
             <div className="p-6 text-center">
               <p className="text-label-sm font-label-sm text-text-dim">
@@ -277,7 +186,23 @@ function ChatContent() {
                 const thisWeekItems: ConversationSummary[] = [];
                 const olderItems: ConversationSummary[] = [];
 
-                conversationList.forEach((s) => {
+                const filtered = searchQuery.trim()
+                  ? conversationList.filter((s) =>
+                      s.title.toLowerCase().includes(searchQuery.toLowerCase())
+                    )
+                  : conversationList;
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="p-6 text-center">
+                      <p className="text-label-sm font-label-sm text-text-dim">
+                        No conversations match your search
+                      </p>
+                    </div>
+                  );
+                }
+
+                filtered.forEach((s) => {
                   const d = new Date(s.updatedAt);
                   const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
                   if (dayStart === today) todayItems.push(s);
@@ -403,28 +328,25 @@ function ChatContent() {
               <div key={msg.id} className="message-enter">
                 <div className="flex gap-3">
                   {/* Gutter */}
-                  <div className="flex flex-col items-center pt-1 w-4 shrink-0">
+                  <div className="flex flex-col items-start pt-1 w-6 shrink-0">
                     {msg.role === 'user' ? (
-                      <div className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                      <div className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />
                     ) : (
-                      <span className="material-symbols-outlined text-primary text-base shrink-0">
-                        smart_toy
-                      </span>
+                      /* No icon for AI — empty gutter reserved for alignment */
+                      <div className="w-2 shrink-0" />
                     )}
                   </div>
 
                   {/* Content */}
-                  <div className="flex-1 min-w-0 pb-6">
-                    {msg.role === 'assistant' && (
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-label-sm font-label-sm text-text-dim">
-                          {modelDef?.name || 'Assistant'}
-                        </span>
-                      </div>
-                    )}
-                    <p className="text-text-primary whitespace-pre-wrap text-body-md font-body-md leading-relaxed">
-                      {msg.content}
-                    </p>
+                  <div className={`flex-1 min-w-0 pb-6 ${msg.role === 'assistant' ? 'border-l-2 border-primary/20 pl-4' : ''}`}>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-label-sm font-label-sm text-text-dim">
+                        {msg.role === 'user' ? 'You' : modelDef?.name || 'Assistant'}
+                      </span>
+                    </div>
+                    <div className="text-text-primary text-body-md font-body-md leading-relaxed">
+                      <MarkdownContent text={msg.content} />
+                    </div>
                     {isStreaming &&
                       msg.role === 'assistant' &&
                       msg.id === conversation.messages[conversation.messages.length - 1]?.id && (
@@ -435,7 +357,7 @@ function ChatContent() {
 
                 {/* Divider between messages */}
                 {idx < conversation.messages.length - 1 && (
-                  <div className="border-b border-border-subtle my-0 ml-7" />
+                  <div className="border-b border-border-subtle my-0 ml-9" />
                 )}
               </div>
             ))
@@ -443,12 +365,12 @@ function ChatContent() {
 
           {error && (
             <div className="flex gap-3 message-enter">
-              <div className="flex flex-col items-center pt-1 w-4 shrink-0">
-                <span className="material-symbols-outlined text-error-red text-base">
+              <div className="flex flex-col items-center pt-1 w-6 shrink-0">
+                <span className="material-symbols-outlined text-error text-base">
                   error
                 </span>
               </div>
-              <div className="text-error px-0 py-2">
+              <div className="text-error px-0 py-2 flex-1 min-w-0">
                 <p className="text-sm">{error}</p>
               </div>
             </div>
@@ -461,11 +383,57 @@ function ChatContent() {
         <div className="p-margin-mobile md:p-6 bg-gradient-to-t from-background via-background to-transparent sticky bottom-0 z-20">
           <div className="max-w-[800px] mx-auto relative group">
             <div className="absolute inset-0 bg-primary opacity-0 group-focus-within:opacity-[0.03] blur-xl rounded-xl transition-opacity duration-500 pointer-events-none" />
+
+            {/* Image thumbnail strip */}
+            {attachedImages.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {attachedImages.map((img, i) => (
+                  <div
+                    key={i}
+                    className="relative w-12 h-12 rounded-lg overflow-hidden border border-border-subtle bg-surface-container-high group/img"
+                  >
+                    <img
+                      src={img}
+                      alt={`Attached image ${i + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      onClick={() => removeImage(i)}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-surface border border-border-subtle rounded-full flex items-center justify-center opacity-0 group-hover/img:opacity-100 transition-opacity hover:bg-surface-hover"
+                    >
+                      <span className="material-symbols-outlined text-[12px] text-text-dim">close</span>
+                    </button>
+                  </div>
+                ))}
+                {attachedImages.length < 2 && (
+                  <button
+                    onClick={() => imageInputRef.current?.click()}
+                    className="w-12 h-12 rounded-lg border border-dashed border-border-subtle flex items-center justify-center hover:border-primary/50 hover:bg-surface-container-high transition-all"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-text-dim">add</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="bg-surface-hover border border-border-subtle group-focus-within:border-primary/50 group-focus-within:shadow-[0_0_15px_rgba(118,185,0,0.1)] rounded-xl flex items-end p-2 transition-all duration-300 relative z-10">
               {modelDef?.supportsVision && (
-                <button className="p-2 text-text-dim hover:text-primary transition-colors shrink-0 rounded-lg hover:bg-surface mb-1">
-                  <span className="material-symbols-outlined">attach_file</span>
-                </button>
+                <>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    className="hidden"
+                    onChange={handleImageSelect}
+                  />
+                  <button
+                    onClick={() => imageInputRef.current?.click()}
+                    className="p-2 text-text-dim hover:text-primary transition-colors shrink-0 rounded-lg hover:bg-surface mb-1"
+                  >
+                    <span className="material-symbols-outlined">attach_file</span>
+                  </button>
+                </>
               )}
               <textarea
                 ref={textareaRef}
@@ -480,7 +448,7 @@ function ChatContent() {
               />
               <button
                 onClick={handleSend}
-                disabled={!input.trim() || isStreaming}
+                disabled={(!input.trim() && attachedImages.length === 0) || isStreaming}
                 className="p-2 bg-primary text-on-primary rounded-lg hover:bg-primary-fixed-dim transition-colors shrink-0 mb-1 flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <span className="material-symbols-outlined">arrow_upward</span>
