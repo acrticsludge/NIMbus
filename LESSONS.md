@@ -37,3 +37,13 @@
 **Fix:** Made streamChat/simpleChat accept an optional endpoint override. API route detects vision models and constructs the correct URL (`/v1/{model_id}`). Also fixed image embedding to use `<img>` tags (supported by vision endpoint) instead of JSON.stringify.
 
 **Prevention:** When adding a new model category, check the provider's API docs for the correct endpoint pattern. NVIDIA NIM docs at docs.api.nvidia.com list each model's endpoint.
+
+## 2026-06-01: Bug NVIDIA NIM model IDs require org prefix on the API
+
+**What happened:** `nemotron-mini-4b-instruct` (no prefix) returned 404 from `integrate.api.nvidia.com/v1/chat/completions`. The API requires `nvidia/nemotron-mini-4b-instruct`.
+
+**Root cause:** The model ID on the build.nvidia.com playground page includes the org prefix (`nvidia/`), but it was copied without the prefix into the models list.
+
+**Fix:** Changed model ID from `nemotron-mini-4b-instruct` to `nvidia/nemotron-mini-4b-instruct` in models.ts and the chat page default.
+
+**Prevention:** Copy the model ID exactly as shown in the provider's API code samples (not from the URL). For NVIDIA NIM, the sample code in the API Reference tab shows the correct `model` field value.

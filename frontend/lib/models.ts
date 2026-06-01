@@ -21,7 +21,7 @@ export const MODELS: Model[] = [
       'https://build.nvidia.com/nvidia/llama-3-3-nemotron-super-49b-v1',
   },
   {
-    id: 'nemotron-mini-4b-instruct',
+    id: 'nvidia/nemotron-mini-4b-instruct',
     name: 'Nemotron Mini',
     tagline: 'Fast responses, small footprint',
     category: 'chat',
