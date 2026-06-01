@@ -41,10 +41,13 @@ Browser (NIMbus SPA)
   ├── localStorage: conversation history, nvapi key
   │
   └── POST /api/chat ──> Next.js API Route (Vercel)
-                            ├── Zod validation
-                            ├── IP rate limiter (in-memory)
+                            ├── Body size check (256KB max)
+                            ├── Zod validation (strip unknown fields)
+                            ├── Image validation (MIME + size, vision only)
+                            ├── IP rate limiter (in-memory, skip if BYOK)
                             ├── Route to correct NIM endpoint
-                            └── SSE stream back
+                            │   └── Retry: 1 attempt, 1s backoff on 5xx
+                            └── SSE stream back (with error handling)
 ```
 
 **Key decisions:**
@@ -52,6 +55,9 @@ Browser (NIMbus SPA)
 - Streaming via SSE (server-sent events). No WebSockets, no worker.
 - Rate limits reset on Vercel cold start — acceptable for v1.
 - User's BYOK key stored in `localStorage` as `nimbus_nvapi_key`.
+- CORS, HSTS, CSP configured in `next.config.js` (not middleware).
+- Sentry or equivalent added before launch.
+- `error.tsx` on both route segments (landing + chat).
 
 ---
 
@@ -89,9 +95,9 @@ Browser (NIMbus SPA)
 
 **Response:** SSE stream of token chunks.
 
-**Server logic:** Validate (Zod) → resolve API key → check rate limit (skip if BYOK) → call NIM with streaming → stream back.
+**Server logic:** Validate (Zod) → enforce request body size limit (256KB max) → validate images (max 2 per request, 10MB each, MIME check: image/png, image/jpeg, image/webp only) → resolve API key → check rate limit (skip if BYOK) → call NIM with streaming (with retry: 1 retry, 1s backoff) → stream back.
 
-**Rate limited (429):** `{ "error": "Daily limit reached. Add your own NVIDIA API key for unlimited access.", "code": "RATE_LIMITED" }`
+**Rate limited (429):** `{ "error": "Daily limit reached. Add your own NVIDIA API key for unlimited access.", "code": "RATE_LIMITED" }` — also returns `X-RateLimit-Remaining: 0` and `Retry-After: <seconds>` headers.
 
 ### `GET /api/models`
 
@@ -138,16 +144,51 @@ Browser (NIMbus SPA)
 
 ---
 
-## 8. Error Handling
+## 8. Security & Infrastructure Hardening
 
-- **NVIDIA API down:** Show "NVIDIA NIM is temporarily unavailable. Try again in a few minutes." Don't crash the UI.
-- **Invalid user key:** Inline error in settings panel: "That key didn't work — make sure it starts with nvapi-."
-- **Network error mid-stream:** Show partial response + "Connection lost — response may be incomplete." Retry button.
-- **Rate limit exceeded:** Replace input bar with upgrade CTA + BYOK settings link.
+### HTTP Headers (configured in `next.config.js` or `vercel.json`)
+- **HSTS:** `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+- **CSP:** Tightened `connect-src` to NVIDIA NIM API domains + `self`; `img-src` to `self` + `data:` (for vision model images); `script-src` to `self`. No `unsafe-inline` where avoidable.
+- **CORS:** API routes restrict `Access-Control-Allow-Origin` to the NIMbus production domain only. No wildcard.
+
+### Request Validation
+- **Body size limit:** 256KB on all API routes (configured in Next.js / Vercel).
+- **Image upload validation (server-side):** Max 2 images per request, max 10MB each. Allowed MIME types: `image/png`, `image/jpeg`, `image/webp`. Reject with 422 on failure.
+- **Unknown field stripping:** Zod schemas strip unknown fields from every request body.
+
+### API Versioning
+- Deferred to v1.1. For now the two endpoints are stable enough that a breaking change would require a redeploy anyway. When adding more endpoints, add `/v1/` prefix.
 
 ---
 
-## 9. Future Considerations (explicitly v1.1+)
+## 9. Error Handling
+
+### Error Boundaries (App Router)
+- `app/error.tsx` — top-level catch-all for unhandled errors (shows NIMbus branding + retry button)
+- `app/chat/error.tsx` — chat-specific recovery UI (preserves conversation in localStorage, offers retry)
+- Both boundaries show: branded error message (no stack traces), retry button, "still broken? refresh" fallback.
+
+### Error States
+- **NVIDIA API down:** "NVIDIA NIM is temporarily unavailable. Try again in a few minutes." Don't crash the UI.
+- **Invalid user key:** Inline error in settings panel: "That key didn't work — make sure it starts with nvapi-."
+- **Network error mid-stream:** Show partial response + "Connection lost — response may be incomplete." Retry button.
+- **Rate limit exceeded:** Replace input bar with upgrade CTA + BYOK settings link.
+- **Unhandled promise rejection:** Global `process.on('unhandledRejection')` handler logs the error and returns a generic 500.
+- **Vision model + no image:** Show inline validation: "Cosmos Nano Reasoner expects an image. Upload one or switch to a text model."
+
+### Retry Logic
+- **NVIDIA API 5xx:** 1 retry with 1-second backoff. If both fail, show the "temporarily unavailable" message.
+- **NVIDIA API 429:** No retry. Surface the rate limit message from NVIDIA if applicable.
+- **Client-side fetch failure:** Show retry button on the failed message. User clicks to re-send.
+
+### Error Monitoring
+- **Sentry or equivalent** added before launch (free tier is fine for v1).
+- Captures: unhandled exceptions, NVIDIA API error spikes, rate limit events.
+- No PII captured — IP addresses are hashed, nvapi keys never logged.
+
+---
+
+## 10. Future Considerations (explicitly v1.1+)
 
 - Supabase for persistent conversations and proper rate limit storage
 - "Get code" export (curl/Python/JS snippet for current model)
