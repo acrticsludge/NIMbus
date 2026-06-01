@@ -1,3 +1,13 @@
+## 2026-06-01: Bug In-memory Map rate limiter resets on HMR + doesn't work on Vercel
+
+**What happened:** Rate limiter used `new Map<string, RateLimitEntry>()` at module level. Every hot module reload in dev cleared the Map. On Vercel, each serverless instance has its own Map, making the limit trivially bypassable.
+
+**Root cause:** In-memory-only state for something that needs to persist across requests, instances, and restarts.
+
+**Fix:** Persist to `/tmp/nimbus-rate-limit.json`. On Vercel `/tmp` is writable per-instance (good enough for free-tier rate limiting). In dev it uses `os.tmpdir()` so it survives HMR. Also fixed `X-RateLimit-Remaining` header (was hardcoded to `'29'`).
+
+**Prevention:** Any rate limiter or counter that spans requests must use persistent storage (file, database, or Redis). In-memory-only state in serverless functions only works for per-request caching.
+
 ## 2026-06-01: DX `conversation` in useCallback deps causes cascading OOM on streaming
 
 **What happened:** Putting the full `conversation` object in `sendMessage`'s useCallback deps caused the callback to recreate on every streaming chunk, which cascaded through parent handlers (`handleSend`, `handleKeyDown`) causing a full re-render on each token.

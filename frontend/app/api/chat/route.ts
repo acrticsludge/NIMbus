@@ -122,13 +122,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let rateLimitResult: Awaited<ReturnType<typeof checkRateLimit>> | null = null;
+
     if (!userKey) {
       const ip = getClientIp(request);
-      const result = checkRateLimit(ip);
+      rateLimitResult = await checkRateLimit(ip);
 
-      if (!result.allowed) {
+      if (!rateLimitResult.allowed) {
         const retryAfter = Math.ceil(
-          (result.resetAt - Date.now()) / 1000
+          (rateLimitResult.resetAt - Date.now()) / 1000
         );
         return NextResponse.json(
           {
@@ -190,8 +192,8 @@ export async function POST(request: NextRequest) {
       Connection: 'keep-alive',
     };
 
-    if (!userKey) {
-      responseHeaders['X-RateLimit-Remaining'] = '29';
+    if (!userKey && rateLimitResult) {
+      responseHeaders['X-RateLimit-Remaining'] = String(rateLimitResult.remaining);
     }
 
     return new Response(stream, { headers: responseHeaders });
