@@ -4,12 +4,21 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   Conversation,
+  ConversationSummary,
   ChatMessage,
   createConversation,
   generateId,
   saveConversation,
   loadConversation,
   clearConversation,
+  listConversations,
+  deleteConversationById,
+  renameConversation,
+  createAndSaveConversation,
+  setActiveId,
+  getActiveId,
+  updateTitle,
+  migrateLegacyIfNeeded,
 } from '@/lib/chat';
 
 const BYOK_KEY = 'nimbus_nvapi_key';
@@ -32,19 +41,39 @@ export function useChat({ modelId }: UseChatOptions) {
     conversationRef.current = conversation;
   }, [conversation]);
 
-  // Load saved conversation on mount
+  const [conversationList, setConversationList] = useState<ConversationSummary[]>([]);
+
+  // Load saved conversations on mount
   useEffect(() => {
+    migrateLegacyIfNeeded();
+    const list = listConversations();
+    setConversationList(list);
+
     const saved = loadConversation();
-    if (saved) {
+    const activeId = getActiveId();
+    if (saved && activeId && saved.id === activeId) {
       setConversation(saved);
+    } else if (list.length > 0) {
+      // Load most recent if no active match
+      const mostRecent = loadConversation(list[0].id);
+      if (mostRecent) {
+        setConversation(mostRecent);
+        setActiveId(mostRecent.id);
+      }
     }
   }, []);
 
   // Persist conversation to localStorage — debounced to avoid
-  // thrashing on every streaming chunk
+  // thrashing on every streaming chunk. Also auto-titles + refreshes list.
   useEffect(() => {
     const timer = setTimeout(() => {
       saveConversation(conversation);
+      // Auto-title on first user message
+      const userMsgs = conversation.messages.filter((m) => m.role === 'user');
+      if (userMsgs.length === 1) {
+        updateTitle(conversation.id, conversation.messages);
+      }
+      setConversationList(listConversations());
     }, 500);
     return () => clearTimeout(timer);
   }, [conversation]);
@@ -52,6 +81,45 @@ export function useChat({ modelId }: UseChatOptions) {
   const getApiKey = useCallback((): string | null => {
     if (typeof window === 'undefined') return null;
     return localStorage.getItem(BYOK_KEY);
+  }, []);
+
+  const switchConversation = useCallback((id: string) => {
+    // Save current conversation via ref (avoids closure stale state)
+    saveConversation(conversationRef.current);
+    const target = loadConversation(id);
+    if (target) {
+      setConversation(target);
+      setConversationList(listConversations());
+    }
+  }, []);
+
+  const newConversation = useCallback(() => {
+    saveConversation(conversationRef.current);
+    const conv = createAndSaveConversation(modelId);
+    setConversation(conv);
+    setConversationList(listConversations());
+  }, [modelId]);
+
+  const handleDeleteConversation = useCallback((id: string) => {
+    const isActive = id === conversationRef.current.id;
+    deleteConversationById(id);
+    if (isActive) {
+      const list = listConversations();
+      const next = list[0];
+      if (next) {
+        const nextConv = loadConversation(next.id);
+        if (nextConv) setConversation(nextConv);
+      } else {
+        const conv = createAndSaveConversation(modelId);
+        setConversation(conv);
+      }
+    }
+    setConversationList(listConversations());
+  }, [modelId]);
+
+  const handleRenameConversation = useCallback((id: string, title: string) => {
+    renameConversation(id, title);
+    setConversationList(listConversations());
   }, []);
 
   const sendMessage = useCallback(
@@ -211,6 +279,7 @@ export function useChat({ modelId }: UseChatOptions) {
 
   return {
     conversation,
+    conversationList,
     isStreaming,
     error,
     messageCount,
@@ -218,5 +287,9 @@ export function useChat({ modelId }: UseChatOptions) {
     cancelStream,
     switchModel,
     resetConversation,
+    switchConversation,
+    newConversation,
+    handleDeleteConversation,
+    handleRenameConversation,
   };
 }
