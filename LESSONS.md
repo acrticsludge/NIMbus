@@ -28,15 +28,15 @@
 
 **Prevention:** Decide API ownership early. If frontend needs API routes, don't also serve them from the root project.
 
-## 2026-06-01: Architecture NVIDIA NIM uses different endpoints per model type
+## 2026-06-01: Bug All three NVIDIA NIM free-tier models use the shared /v1/chat/completions endpoint
 
-**What happened:** Vision/multimodal models (like microsoft/phi-4-multimodal-instruct) use model-specific endpoints (`POST /v1/{model_id}`), NOT the shared `/v1/chat/completions` used by LLM models.
+**What happened:** phi-4-multimodal-instruct returned errors because it was routed to a model-specific endpoint (`/v1/{model_id}`). The API reference on build.nvidia.com shows all three models use the shared `/v1/chat/completions` endpoint.
 
-**Root cause:** Assumed all models share the same OpenAI-compatible `/v1/chat/completions` endpoint.
+**Root cause:** Assumed vision/multimodal models use model-specific endpoints based on a pattern observed for some NVIDIA NIM models. Did not verify each model's actual API reference before implementing the routing logic.
 
-**Fix:** Made streamChat/simpleChat accept an optional endpoint override. API route detects vision models and constructs the correct URL (`/v1/{model_id}`). Also fixed image embedding to use `<img>` tags (supported by vision endpoint) instead of JSON.stringify.
+**Fix:** Removed the model-specific endpoint routing entirely. All models now use the shared `/v1/chat/completions` endpoint. The `model` field in the request body differentiates which model to use.
 
-**Prevention:** When adding a new model category, check the provider's API docs for the correct endpoint pattern. NVIDIA NIM docs at docs.api.nvidia.com list each model's endpoint.
+**Prevention:** When adding endpoint routing logic, verify the actual endpoint URL from each model's API Reference tab on build.nvidia.com. Never assume routing patterns across model categories — some vision models use chat completions, some have dedicated endpoints.
 
 ## 2026-06-01: Bug NVIDIA NIM model IDs require org prefix on the API
 

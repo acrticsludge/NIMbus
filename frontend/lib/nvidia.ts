@@ -55,16 +55,16 @@ export async function* streamChat(
   });
 
   if (!response.ok) {
-    let errorBody: string | undefined;
+    let detail: string;
     try {
-      errorBody = await response.text();
+      const body = await response.text();
+      // NVIDIA returns structured errors: {"status":400,"title":"...","detail":"..."}
+      const parsed = JSON.parse(body);
+      detail = parsed.detail || body;
     } catch {
-      // ignore parse errors
+      detail = `NVIDIA NIM returned ${response.status}`;
     }
-    throw new NIMError(
-      errorBody || `NVIDIA NIM returned ${response.status}`,
-      response.status
-    );
+    throw new NIMError(detail, response.status);
   }
 
   const reader = response.body?.getReader();
@@ -131,10 +131,15 @@ export async function simpleChat(
   });
 
   if (!response.ok) {
-    throw new NIMError(
-      `NVIDIA NIM returned ${response.status}`,
-      response.status
-    );
+    let detail: string;
+    try {
+      const body = await response.text();
+      const parsed = JSON.parse(body);
+      detail = parsed.detail || body;
+    } catch {
+      detail = `NVIDIA NIM returned ${response.status}`;
+    }
+    throw new NIMError(detail, response.status);
   }
 
   const json = await response.json();

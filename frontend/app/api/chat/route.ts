@@ -149,12 +149,11 @@ export async function POST(request: NextRequest) {
 
     const nimMessages = buildNimMessages(messages, images);
 
-    // Vision/multimodal models use model-specific endpoints
-    // (e.g. /v1/microsoft/phi-4-multimodal-instruct)
-    // LLM models use the shared /v1/chat/completions (default)
-    const endpoint = modelDef.category === 'vision'
-      ? `${process.env.NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1'}/${model}`
-      : undefined;
+    // All models on the NVIDIA NIM free tier use the shared
+    // /v1/chat/completions endpoint — the `model` field in the
+    // request body differentiates which to use.
+    // Confirmed via build.nvidia.com API Reference for all three models.
+    const endpoint = undefined;
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
@@ -169,8 +168,12 @@ export async function POST(request: NextRequest) {
             controller.enqueue(encoder.encode(`data: ${data}\n\n`));
           }
         } catch (err) {
-          const message =
+          const raw =
             err instanceof Error ? err.message : 'Stream failed';
+          // Translate known NVIDIA errors into user-friendly messages
+          const message = raw.includes('DEGRADED')
+            ? 'This model is temporarily unavailable on NVIDIA servers. Please try another model.'
+            : raw;
           const errorData = JSON.stringify({ error: message, done: true });
           controller.enqueue(
             encoder.encode(`data: ${errorData}\n\n`)
