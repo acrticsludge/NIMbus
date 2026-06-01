@@ -7,6 +7,150 @@ import { useChat } from '@/hooks/use-chat';
 import { getModelById, MODELS } from '@/lib/models';
 import { ByokPanel } from '@/components/byok-panel';
 import { CommandPalette } from '@/components/command-palette';
+import type { ConversationSummary } from '@/lib/chat';
+
+function ConversationRow({
+  summary,
+  isActive,
+  onSelect,
+  onRename,
+  onDelete,
+}: {
+  summary: ConversationSummary;
+  isActive: boolean;
+  onSelect: () => void;
+  onRename: (title: string) => void;
+  onDelete: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [editTitle, setEditTitle] = useState(summary.title);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [menuOpen]);
+
+  return (
+    <div
+      className={`group flex items-center gap-1 px-4 py-2.5 mx-2 rounded-lg cursor-pointer transition-colors duration-150 ${
+        isActive
+          ? 'bg-surface-hover text-text-primary'
+          : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+      }`}
+      onClick={() => {
+        if (!renaming) onSelect();
+      }}
+    >
+      {isActive && <div className="w-0.5 h-4 rounded-full bg-primary shrink-0" />}
+      {!isActive && <div className="w-0.5 h-4 shrink-0" />}
+
+      <div className="flex-1 min-w-0 ml-2">
+        {renaming ? (
+          <input
+            autoFocus
+            className="w-full bg-transparent border-b border-primary text-text-primary text-label-sm font-label-sm outline-none"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                onRename(editTitle.trim() || summary.title);
+                setRenaming(false);
+              }
+              if (e.key === 'Escape') {
+                setEditTitle(summary.title);
+                setRenaming(false);
+              }
+            }}
+            onBlur={() => {
+              onRename(editTitle.trim() || summary.title);
+              setRenaming(false);
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <p className="text-label-sm font-label-sm truncate">{summary.title}</p>
+        )}
+      </div>
+
+      {!renaming && (
+        <div className="relative shrink-0" ref={menuRef}>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen(!menuOpen);
+            }}
+            className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-surface-container-high text-text-dim hover:text-text-primary transition-all duration-150"
+          >
+            <span className="material-symbols-outlined text-[16px]">more_horiz</span>
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-full mt-1 w-32 bg-surface border border-border-subtle rounded-lg shadow-lg py-1 z-50">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRenaming(true);
+                  setEditTitle(summary.title);
+                  setMenuOpen(false);
+                }}
+                className="w-full px-3 py-1.5 text-left text-label-sm font-label-sm text-text-primary hover:bg-surface-hover flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[14px]">edit</span>
+                Rename
+              </button>
+              {confirmDelete ? (
+                <div className="px-3 py-1.5">
+                  <p className="text-label-xs text-error mb-1">Delete?</p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete();
+                        setConfirmDelete(false);
+                        setMenuOpen(false);
+                      }}
+                      className="text-label-xs text-error hover:text-error-red"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDelete(false);
+                      }}
+                      className="text-label-xs text-text-dim"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setConfirmDelete(true);
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-label-sm font-label-sm text-error hover:bg-surface-hover flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[14px]">delete</span>
+                  Delete
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function ChatContent() {
   const searchParams = useSearchParams();
@@ -18,12 +162,17 @@ function ChatContent() {
 
   const {
     conversation,
+    conversationList,
     isStreaming,
     error,
     messageCount,
     sendMessage,
     cancelStream,
     resetConversation,
+    switchConversation,
+    newConversation,
+    handleDeleteConversation,
+    handleRenameConversation,
   } = useChat({ modelId });
 
   const [input, setInput] = useState('');
@@ -46,12 +195,12 @@ function ChatContent() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'n') {
         e.preventDefault();
-        resetConversation();
+        newConversation();
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [resetConversation]);
+  }, [newConversation]);
 
   const handleSend = useCallback(() => {
     const trimmed = input.trim();
@@ -80,10 +229,6 @@ function ChatContent() {
     [router]
   );
 
-  const handleNewChat = useCallback(() => {
-    resetConversation();
-  }, [resetConversation]);
-
   return (
     <div className="text-text-primary h-screen flex overflow-hidden bg-background">
       {/* Sidebar (Desktop) */}
@@ -100,48 +245,115 @@ function ChatContent() {
           </p>
         </div>
 
-        {/* Nav Links */}
-        <div className="flex-1 py-4 flex flex-col gap-1 overflow-y-auto">
-          <Link
-            href="/"
-            className="px-6 py-3 flex items-center gap-4 text-primary font-bold border-r-2 border-primary bg-surface-hover hover:text-text-primary transition-colors duration-200"
-          >
-            <span className="material-symbols-outlined">grid_view</span>
-            <span className="text-body-md">Models</span>
-          </Link>
-          <button className="px-6 py-3 flex items-center gap-4 text-text-dim hover:bg-surface-hover hover:text-text-primary transition-colors duration-200 w-full text-left">
-            <span className="material-symbols-outlined">history</span>
-            <span className="text-body-md">History</span>
-          </button>
+        {/* New Chat Button */}
+        <div className="p-4">
           <button
-            onClick={() => setByokOpen(true)}
-            className="px-6 py-3 flex items-center gap-4 text-text-dim hover:bg-surface-hover hover:text-text-primary transition-colors duration-200 w-full text-left"
+            onClick={newConversation}
+            className="w-full py-2.5 px-4 rounded-lg bg-primary text-on-primary text-label-sm font-label-sm hover:brightness-110 transition-all duration-200 flex items-center justify-center gap-2"
           >
-            <span className="material-symbols-outlined">vpn_key</span>
-            <span className="text-body-md">API Keys</span>
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            New Chat
           </button>
-          <a
-            href="https://build.nvidia.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-6 py-3 flex items-center gap-4 text-text-dim hover:bg-surface-hover hover:text-text-primary transition-colors duration-200"
-          >
-            <span className="material-symbols-outlined">description</span>
-            <span className="text-body-md">Documentation</span>
-          </a>
         </div>
 
-        {/* BYOK Button */}
-        <div className="p-4 border-t border-border-subtle">
-          <button
-            onClick={() => setByokOpen(true)}
-            className="w-full py-2 px-4 rounded bg-surface border border-border-subtle text-text-primary text-label-sm font-label-sm hover:border-primary hover:text-primary transition-all duration-200 flex justify-between items-center group"
-          >
-            BYOK Settings
-            <span className="material-symbols-outlined text-[16px] group-hover:text-primary transition-colors">
-              settings
-            </span>
-          </button>
+        {/* Conversation List */}
+        <div className="flex-1 overflow-y-auto border-t border-border-subtle">
+          {conversationList.length === 0 ? (
+            <div className="p-6 text-center">
+              <p className="text-label-sm font-label-sm text-text-dim">
+                No conversations yet
+              </p>
+            </div>
+          ) : (
+            <div className="py-2">
+              {(() => {
+                // Group conversations by date
+                const groups: { label: string; items: ConversationSummary[] }[] = [];
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                const yesterday = today - 86400000;
+                const thisWeek = today - 86400000 * 7;
+
+                const todayItems: ConversationSummary[] = [];
+                const yesterdayItems: ConversationSummary[] = [];
+                const thisWeekItems: ConversationSummary[] = [];
+                const olderItems: ConversationSummary[] = [];
+
+                conversationList.forEach((s) => {
+                  const d = new Date(s.updatedAt);
+                  const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+                  if (dayStart === today) todayItems.push(s);
+                  else if (dayStart === yesterday) yesterdayItems.push(s);
+                  else if (d.getTime() > thisWeek) thisWeekItems.push(s);
+                  else olderItems.push(s);
+                });
+
+                if (todayItems.length > 0) groups.push({ label: 'Today', items: todayItems });
+                if (yesterdayItems.length > 0) groups.push({ label: 'Yesterday', items: yesterdayItems });
+                if (thisWeekItems.length > 0) groups.push({ label: 'This Week', items: thisWeekItems });
+                if (olderItems.length > 0) groups.push({ label: 'Older', items: olderItems });
+
+                return groups.map((group) => (
+                  <div key={group.label}>
+                    <p className="px-6 py-1.5 text-label-xs font-label-xs text-text-dim uppercase tracking-widest">
+                      {group.label}
+                    </p>
+                    {group.items.map((summary) => (
+                      <ConversationRow
+                        key={summary.id}
+                        summary={summary}
+                        isActive={summary.id === conversation.id}
+                        onSelect={() => switchConversation(summary.id)}
+                        onRename={(title) => handleRenameConversation(summary.id, title)}
+                        onDelete={() => handleDeleteConversation(summary.id)}
+                      />
+                    ))}
+                  </div>
+                ));
+              })()}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Nav + BYOK */}
+        <div className="border-t border-border-subtle">
+          <div className="flex flex-col py-2">
+            <Link
+              href="/"
+              className="px-6 py-2.5 flex items-center gap-3 text-text-dim hover:bg-surface-hover hover:text-text-primary transition-colors duration-200 text-label-sm font-label-sm"
+            >
+              <span className="material-symbols-outlined text-[18px]">grid_view</span>
+              Models
+            </Link>
+            <button
+              onClick={() => setByokOpen(true)}
+              className="px-6 py-2.5 flex items-center gap-3 text-text-dim hover:bg-surface-hover hover:text-text-primary transition-colors duration-200 w-full text-left text-label-sm font-label-sm"
+            >
+              <span className="material-symbols-outlined text-[18px]">vpn_key</span>
+              API Keys
+            </button>
+            <a
+              href="https://build.nvidia.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-6 py-2.5 flex items-center gap-3 text-text-dim hover:bg-surface-hover hover:text-text-primary transition-colors duration-200 text-label-sm font-label-sm"
+            >
+              <span className="material-symbols-outlined text-[18px]">description</span>
+              Documentation
+            </a>
+          </div>
+
+          <div className="p-4 border-t border-border-subtle">
+            <button
+              onClick={() => setByokOpen(true)}
+              className="w-full py-2 px-4 rounded bg-surface border border-border-subtle text-text-primary text-label-sm font-label-sm hover:border-primary hover:text-primary transition-all duration-200 flex justify-between items-center group"
+            >
+              BYOK Settings
+              <span className="material-symbols-outlined text-[16px] group-hover:text-primary transition-colors">
+                settings
+              </span>
+            </button>
+          </div>
         </div>
       </nav>
 
@@ -189,42 +401,56 @@ function ChatContent() {
               </p>
             </div>
           ) : (
-            conversation.messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} w-full message-enter`}
-              >
-                {msg.role === 'user' ? (
-                  <div className="bg-surface-hover text-text-primary px-5 py-3 rounded-2xl rounded-tr-sm max-w-[85%] shadow-sm">
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
-                  </div>
-                ) : (
-                  <div className="flex justify-start w-full gap-4">
-                    <div className="w-8 h-8 rounded shrink-0 bg-surface-hover border border-border-subtle flex items-center justify-center mt-1">
-                      <span className="material-symbols-outlined text-primary text-[18px]">
+            conversation.messages.map((msg, idx) => (
+              <div key={msg.id} className="message-enter">
+                <div className="flex gap-3">
+                  {/* Gutter */}
+                  <div className="flex flex-col items-center pt-1 w-4 shrink-0">
+                    {msg.role === 'user' ? (
+                      <div className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                    ) : (
+                      <span className="material-symbols-outlined text-primary text-base shrink-0">
                         smart_toy
                       </span>
-                    </div>
-                    <div className="bg-surface-container-low border border-border-subtle text-text-primary px-5 py-4 rounded-xl rounded-tl-sm max-w-[90%] shadow-sm">
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
-                      {isStreaming && msg.id === conversation.messages[conversation.messages.length - 1]?.id && (
+                    )}
+                  </div>
+
+                  {/* Content */}
+                  <div className="flex-1 min-w-0 pb-6">
+                    {msg.role === 'assistant' && (
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-label-sm font-label-sm text-text-dim">
+                          {modelDef?.name || 'Assistant'}
+                        </span>
+                      </div>
+                    )}
+                    <p className="text-text-primary whitespace-pre-wrap text-body-md font-body-md leading-relaxed">
+                      {msg.content}
+                    </p>
+                    {isStreaming &&
+                      msg.role === 'assistant' &&
+                      msg.id === conversation.messages[conversation.messages.length - 1]?.id && (
                         <span className="blinking-cursor" />
                       )}
-                    </div>
                   </div>
+                </div>
+
+                {/* Divider between messages */}
+                {idx < conversation.messages.length - 1 && (
+                  <div className="border-b border-border-subtle my-0 ml-7" />
                 )}
               </div>
             ))
           )}
 
           {error && (
-            <div className="flex justify-start w-full gap-4 message-enter">
-              <div className="w-8 h-8 rounded shrink-0 bg-surface-hover border border-border-subtle flex items-center justify-center mt-1">
-                <span className="material-symbols-outlined text-error-red text-[18px]">
+            <div className="flex gap-3 message-enter">
+              <div className="flex flex-col items-center pt-1 w-4 shrink-0">
+                <span className="material-symbols-outlined text-error-red text-base">
                   error
                 </span>
               </div>
-              <div className="bg-[#1A0505] border border-error-red/30 text-error px-5 py-4 rounded-xl rounded-tl-sm max-w-[90%] shadow-sm">
+              <div className="text-error px-0 py-2">
                 <p className="text-sm">{error}</p>
               </div>
             </div>
@@ -283,7 +509,7 @@ function ChatContent() {
         onClose={() => setCmdOpen(false)}
         currentModelId={modelId}
         onSelectModel={handleSelectModel}
-        onNewChat={handleNewChat}
+        onNewChat={newConversation}
       />
     </div>
   );
