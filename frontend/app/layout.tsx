@@ -18,6 +18,12 @@ export const metadata: Metadata = {
   title: "NIMbus - Try NVIDIA NIM models",
   description:
     "A keyboard-first playground for NVIDIA's best language models. No signup needed.",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+  },
 };
 
 export default function RootLayout({

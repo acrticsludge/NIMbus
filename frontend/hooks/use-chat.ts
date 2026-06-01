@@ -89,9 +89,13 @@ export function useChat({ modelId }: UseChatOptions) {
     const target = loadConversation(id);
     if (target) {
       setConversation(target);
-      setConversationList(listConversations());
+    } else {
+      // Target not found — create a fresh conversation
+      const conv = createAndSaveConversation(modelId);
+      setConversation(conv);
     }
-  }, []);
+    setConversationList(listConversations());
+  }, [modelId]);
 
   const newConversation = useCallback(() => {
     saveConversation(conversationRef.current);
@@ -271,6 +275,7 @@ export function useChat({ modelId }: UseChatOptions) {
     setConversation(createConversation(modelId));
     setError(null);
     clearConversation();
+    setConversationList(listConversations());
   }, [modelId]);
 
   const messageCount = conversation.messages.filter(
