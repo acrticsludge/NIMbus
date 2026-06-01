@@ -1,11 +1,8 @@
-// app/layout.tsx
 import type { Metadata } from 'next';
-import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'NIMbus — Try NVIDIA NIM models',
-  description:
-    "A keyboard-first playground for NVIDIA's best language models. No signup needed.",
+  title: 'NIMbus API',
+  description: 'NVIDIA NIM API backend',
 };
 
 export default function RootLayout({
@@ -15,7 +12,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="antialiased">{children}</body>
+      <body>{children}</body>
     </html>
   );
 }
