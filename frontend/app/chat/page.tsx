@@ -89,22 +89,15 @@ function ChatContent() {
       {/* Sidebar (Desktop) */}
       <nav className="hidden md:flex fixed left-0 top-0 h-full z-40 flex-col bg-surface-container-low w-three-zone-sidebar border-r border-border-subtle">
         {/* Logo */}
-        <div className="p-6 border-b border-border-subtle flex flex-col gap-1">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center">
-              <span className="material-symbols-outlined text-on-primary-container">
-                cloud
-              </span>
-            </div>
-            <div>
-              <h1 className="text-headline-lg font-headline-lg font-bold text-primary text-xl">
-                NIMbus AI
-              </h1>
-              <p className="text-label-xs font-label-xs text-text-dim">
-                NVIDIA Compute
-              </p>
-            </div>
-          </div>
+        <div className="p-6 border-b border-border-subtle flex flex-col gap-2">
+          <Link href="/" className="flex items-center gap-2 cursor-pointer w-fit">
+            <span className="font-code-md text-2xl font-bold tracking-tight text-text-primary">
+              NIM<span className="text-primary-container">bus</span>
+            </span>
+          </Link>
+          <p className="text-label-xs font-label-xs text-text-dim">
+            NVIDIA Compute
+          </p>
         </div>
 
         {/* Nav Links */}
@@ -270,6 +263,14 @@ function ChatContent() {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Free messages indicator */}
+        <div className="fixed bottom-6 right-margin-mobile md:right-margin-desktop text-right pointer-events-none z-10">
+          <p className="text-label-sm font-label-sm text-text-secondary flex items-center justify-end gap-2">
+            <span className="w-2 h-2 rounded-full bg-primary-container inline-block" />
+            30 free messages today
+          </p>
         </div>
       </div>
 
