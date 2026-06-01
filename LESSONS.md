@@ -42,8 +42,8 @@
 
 **What happened:** `nemotron-mini-4b-instruct` (no prefix) returned 404 from `integrate.api.nvidia.com/v1/chat/completions`. The API requires `nvidia/nemotron-mini-4b-instruct`.
 
-**Root cause:** The model ID on the build.nvidia.com playground page includes the org prefix (`nvidia/`), but it was copied without the prefix into the models list.
+**Root cause:** The model ID on the build.nvidia.com playground page includes the org prefix (`nvidia/`), but it was copied without the prefix into the models list. Additionally, the chat page passed the URL param's model ID directly to the API without validating it against the known model list first, so stale URLs with the bare ID bypassed the default.
 
-**Fix:** Changed model ID from `nemotron-mini-4b-instruct` to `nvidia/nemotron-mini-4b-instruct` in models.ts and the chat page default.
+**Fix:** Changed model ID from `nemotron-mini-4b-instruct` to `nvidia/nemotron-mini-4b-instruct` in models.ts and the chat page default. Also added fallback logic: if the URL param doesn't match any known model, the default is used instead.
 
-**Prevention:** Copy the model ID exactly as shown in the provider's API code samples (not from the URL). For NVIDIA NIM, the sample code in the API Reference tab shows the correct `model` field value.
+**Prevention:** Copy the model ID exactly as shown in the provider's API code samples (not from the URL). For NVIDIA NIM, the sample code in the API Reference tab shows the correct `model` field value. Always validate URL params against the known data set before passing them downstream.

@@ -11,7 +11,9 @@ import { CommandPalette } from '@/components/command-palette';
 function ChatContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const modelId = searchParams.get('model') || 'nvidia/nemotron-mini-4b-instruct';
+  const rawModelId = searchParams.get('model') || 'nvidia/nemotron-mini-4b-instruct';
+  // If URL param points to an unknown model, fall back to the default
+  const modelId = getModelById(rawModelId) ? rawModelId : 'nvidia/nemotron-mini-4b-instruct';
   const modelDef = getModelById(modelId);
 
   const {
