@@ -100,6 +100,16 @@
       "type": "local",
       "command": ["node", "C:\\Anubhav\\Web Dev Projects\\LLMAtlas\\cli\\dist\\index.js", "mcp"],
       "enabled": true
+    },
+
+    // ── Google Stitch ─────────────────────────────────────────────────────────
+    "stitch": {
+      "type": "remote",
+      "url": "https://stitch.googleapis.com/mcp",
+      "enabled": true,
+      "headers": {
+        "X-Goog-Api-Key": "{env:GOOGLE_API_KEY}"
+      }
     }
 
   }
